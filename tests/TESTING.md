@@ -67,4 +67,4 @@ node --test tests/core.test.mjs
 - [x] Краткое описание на английском в README.
 - [x] `pyproject.toml`, PublisherId `svetozarov`.
 - [x] Публичный репозиторий: https://github.com/svetozarov/ComfyUI-CreditPrice
-- [ ] Comfy Registry — workflow `.github/workflows/publish.yml` готов, ждёт секрет `REGISTRY_ACCESS_TOKEN` в публичном репозитории.
+- [x] Comfy Registry — опубликован 03.12.2026 (`comfyui-creditprice`, publisher `svetozarov`), ищется в ComfyUI-Manager.

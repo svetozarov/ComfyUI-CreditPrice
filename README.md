@@ -1,118 +1,112 @@
-# Credit Price для ComfyUI
+# Credit Price for ComfyUI
 
-Платные API-ноды ComfyUI (Partner Nodes) показывают цену в кредитах. Между собой их сравнивать
-можно, а понять, сколько это в деньгах, нельзя. Плагин дописывает рядом сумму в долларах.
-В настройках можно включить вторую валюту — рубли или другую — по текущему курсу.
+[Русская версия](README.ru.md)
 
-![Цена на ноде (включена вторая валюта)](docs/badge.png)
+Paid API nodes in ComfyUI (Partner Nodes) show their price in credits. That is enough to compare
+nodes with each other, but not to see what a run actually costs. This extension adds the money value
+next to the credits, in US dollars. A second currency (rubles, euros or another one) can be turned on
+in the settings, converted at the current exchange rate.
+
+![Price on a node (second currency enabled)](docs/badge.png)
 
 ```
 90.5 credits/30 frames   →   90.5 credits ≈ $0.43/30 frames
 51.3 credits/second      →   51.3 credits ≈ $0.24/second
 ~6.3-12.7 credits/Run    →   ~6.3-12.7 credits ≈ $0.03-$0.06/Run
 
-со второй валютой (RUB):
-90.5 credits/30 frames   →   90.5 credits ≈ $0.43 · ₽35.62/30 frames
+with a second currency (EUR):
+90.5 credits/30 frames   →   90.5 credits ≈ $0.43 · €0.37/30 frames
 ```
 
-- Единица цены остаётся как у ComfyUI: `/Run` — за запуск, `/second` — за секунду видео,
-  `/minute`, `per 1K tokens`, `/Image`. Сумма в валюте — за ту же единицу.
-- Сумма пересчитывается вместе с ценой, когда меняете модель, разрешение, длительность.
-- Работает в классическом виде нод и в Nodes 2.0, в ComfyUI Desktop, portable и обычной установке.
-- Плагин только меняет подпись цены. На генерацию, списание кредитов и работу нод не влияет.
+- The price unit stays as ComfyUI shows it: `/Run` per run, `/second` per second of video,
+  `/minute`, `per 1K tokens`, `/Image`. The money value is for the same unit.
+- The value updates together with the price when you change the model, resolution or duration.
+- Works with the classic node view and with Nodes 2.0, in ComfyUI Desktop, the portable build and a
+  regular installation.
+- The extension only changes the price label. It does not affect generation, credit charges or how
+  nodes work.
 
-## Установка
+## Installation
 
-### Способ 1. Архив — подходит всем
+### Option 1. ComfyUI-Manager (recommended)
 
-1. Скачайте архив:
+Open **Manager → Custom Nodes Manager**, search for **Credit Price**, click **Install** and restart
+ComfyUI. The extension is published in the [Comfy Registry](https://registry.comfy.org/publishers/svetozarov/nodes/comfyui-creditprice),
+so it can also be installed with comfy-cli: `comfy node install comfyui-creditprice`.
+
+### Option 2. ZIP archive
+
+1. Download the archive:
    **[ComfyUI-CreditPrice.zip](https://github.com/svetozarov/ComfyUI-CreditPrice/releases/latest/download/ComfyUI-CreditPrice.zip)**
-2. Откройте папку `custom_nodes` вашего ComfyUI:
-   - **ComfyUI Desktop** — в меню приложения пункт **Open Custom Nodes Folder**.
-     Обычно это `Документы\ComfyUI\custom_nodes`.
-   - **Portable-версия** — `ComfyUI_windows_portable\ComfyUI\custom_nodes`.
-   - **Обычная установка** — папка `custom_nodes` внутри папки ComfyUI.
-3. Распакуйте архив в эту папку. Должно получиться
-   `custom_nodes\ComfyUI-CreditPrice\__init__.py` — без лишней вложенной папки.
-4. Полностью перезапустите ComfyUI (закрыть и открыть заново, а не просто обновить страницу).
-5. Готово: на любой платной ноде рядом с кредитами появится `≈ $…`. Рубли включаются
-   в настройках (см. ниже).
+2. Open the `custom_nodes` folder of your ComfyUI:
+   - **ComfyUI Desktop**: the **Open Custom Nodes Folder** menu item.
+     Usually `Documents\ComfyUI\custom_nodes`.
+   - **Portable build**: `ComfyUI_windows_portable\ComfyUI\custom_nodes`.
+   - **Regular installation**: the `custom_nodes` folder inside the ComfyUI folder.
+3. Unzip the archive into that folder. You should get
+   `custom_nodes\ComfyUI-CreditPrice\__init__.py`, without an extra nested folder.
+4. Restart ComfyUI completely (close and open it again, not just reload the page).
+5. Done: every paid node now shows `≈ $…` next to the credits. A second currency is turned on in the
+   settings (see below).
 
-### Способ 2. Через git — если git установлен
+### Option 3. git
 
 ```
-cd путь\к\ComfyUI\custom_nodes
+cd path\to\ComfyUI\custom_nodes
 git clone https://github.com/svetozarov/ComfyUI-CreditPrice
 ```
 
-Затем перезапустите ComfyUI. Обновление — `git pull` в папке `ComfyUI-CreditPrice`.
+Then restart ComfyUI. To update, run `git pull` in the `ComfyUI-CreditPrice` folder.
 
-### Способ 3. Через ComfyUI-Manager по ссылке
+### Updating and removing
 
-В менеджере расширений есть кнопка **Install via Git URL** — в неё вставляется
-`https://github.com/svetozarov/ComfyUI-CreditPrice`. В свежих версиях менеджера эта кнопка
-по умолчанию запрещена из соображений безопасности. Включается строкой
-`allow_git_url_install = true` в разделе `[default]` файла `ComfyUI\user\__manager\config.ini`
-и перезапуском ComfyUI. Если не хочется менять настройки менеджера — используйте способ 1.
+- **Update**: in ComfyUI-Manager click **Update**, or download the archive again and replace the
+  `ComfyUI-CreditPrice` folder (or `git pull`), then restart ComfyUI.
+- **Remove**: uninstall in ComfyUI-Manager, or delete the `custom_nodes\ComfyUI-CreditPrice` folder,
+  then restart ComfyUI.
 
-### Обновление и удаление
+## Settings
 
-- **Обновить** — скачать архив заново и заменить папку `ComfyUI-CreditPrice` (или `git pull`),
-  перезапустить ComfyUI.
-- **Удалить** — удалить папку `custom_nodes\ComfyUI-CreditPrice`, перезапустить ComfyUI.
+Gear icon (Settings) → **Credit Price** section.
 
-## Настройки
+![Settings](docs/settings.png)
 
-Шестерёнка (Settings) → раздел **Credit Price**.
-
-![Настройки](docs/settings.png)
-
-| Настройка | Что делает |
+| Setting | What it does |
 |---|---|
-| Show first currency / First currency | Первая валюта и её переключатель. По умолчанию USD |
-| Show second currency / Second currency | Вторая валюта и её переключатель. По умолчанию выключена; если включить — RUB, можно выбрать другую |
-| Exchange rates | `Automatic (daily)` — текущий курс из интернета, обновляется раз в 12 часов; `Manual` — ваши курсы из поля ниже |
-| Manual rates | Курсы вручную, сколько единиц валюты за 1 доллар: `RUB=78.5, EUR=0.86`. Работают в режиме `Manual` и как запасной вариант без интернета |
-| Credits per 1 USD | Курс Comfy: 211 кредитов = $1. Менять, только если Comfy его изменит |
-| Show money value… | Включить или выключить плагин целиком |
-| What to show | `Credits + currency` — кредиты и деньги; `Currency only` — только деньги |
+| Show first currency / First currency | The first currency and its toggle. USD by default |
+| Show second currency / Second currency | The second currency and its toggle. Off by default; when turned on it is RUB, and you can pick another one |
+| Exchange rates | `Automatic (daily)`: current rate from the internet, refreshed every 12 hours. `Manual`: your own rates from the field below |
+| Manual rates | Rates by hand, units of currency per 1 US dollar: `RUB=78.5, EUR=0.86`. Used in `Manual` mode and as a fallback when there is no internet |
+| Credits per 1 USD | The Comfy rate: 211 credits = $1. Change it only if Comfy changes it |
+| Show money value… | Turns the whole extension on or off |
+| What to show | `Credits + currency`: credits and money. `Currency only`: money only |
 
-Валюты на выбор: USD, RUB, EUR, AMD, GBP, CNY, JPY, KZT, GEL, UAH, BYN, TRY, AED, INR, CHF,
+Available currencies: USD, RUB, EUR, AMD, GBP, CNY, JPY, KZT, GEL, UAH, BYN, TRY, AED, INR, CHF,
 CAD, AUD, PLN.
 
-## Если не работает
+## Troubleshooting
 
-- **Ничего не изменилось** — ComfyUI нужно перезапустить полностью. Проверьте, что файл
-  лежит именно в `custom_nodes\ComfyUI-CreditPrice\__init__.py`, а не на уровень глубже.
-- **Включил вторую валюту, а показываются только доллары** — курс ещё не загрузился (нужен
-  интернет) или выбран ручной режим без курса. Впишите курс в Manual rates.
-- **После обновления ComfyUI суммы пропали** — плагин опирается на внутреннее устройство
-  интерфейса ComfyUI. Если оно изменилось, плагин просто перестаёт пересчитывать, кредиты
-  остаются как были. Напишите в Issues этого репозитория.
+- **Nothing changed**: ComfyUI has to be restarted completely. Check that the file is exactly at
+  `custom_nodes\ComfyUI-CreditPrice\__init__.py`, not one level deeper.
+- **The second currency is on, but only dollars are shown**: the exchange rate has not loaded yet
+  (internet access is needed), or manual mode is selected without a rate. Enter the rate in Manual
+  rates.
+- **The money values disappeared after a ComfyUI update**: the extension relies on how the ComfyUI
+  interface works internally. If that changes, the extension simply stops converting and the credits
+  stay as they were. Please open an issue in this repository.
 
-## Как это устроено
+## How it works
 
-- Цены считает сам ComfyUI. Плагин берёт готовый текст плашки, находит числа перед словом
-  `credits`, делит на 211 и умножает на курс валюты. Кредиты на плашке округлены до 0,1,
-  поэтому сумма приблизительная — погрешность меньше $0,001.
-- Всё работает на вашем компьютере. В интернет плагин обращается только за курсом валют —
-  к бесплатному сервису open.er-api.com раз в 12 часов, без ключей и личных данных.
-- Любая ошибка внутри плагина оставляет обычную плашку в кредитах и не мешает работе ComfyUI.
-- Проверено на ComfyUI 0.45.6 с интерфейсом 1.58.5 и 1.59.15: все 340 платных нод, оба вида
-  нод. Подробности и как перепроверить — [tests/TESTING.md](tests/TESTING.md).
+- ComfyUI calculates the prices itself. The extension takes the finished label text, finds the numbers
+  before the word `credits`, divides them by 211 and multiplies by the exchange rate. Credits on the
+  label are rounded to 0.1, so the money value is approximate: the error is below $0.001.
+- Everything runs on your computer. The only network request is for exchange rates: the free
+  open.er-api.com service, once every 12 hours, with no keys and no personal data.
+- Any error inside the extension leaves the normal credit label in place and does not interfere with
+  ComfyUI.
+- Tested on ComfyUI 0.45.6 with frontend 1.58.5 and 1.59.15: all 340 paid nodes, both node views.
+  Details and how to re-run the checks: [tests/TESTING.md](tests/TESTING.md) (in Russian).
 
-## English
+## License
 
-**Credit Price** shows the money value next to ComfyUI Partner Node credit prices:
-`90.5 credits/Run → 90.5 credits ≈ $0.43/Run`. USD by default; an optional second currency
-(18 to choose from, e.g. `≈ $0.43 · €0.37`), live exchange rates (open.er-api.com, cached for 12 hours) or manual
-rates. Works with the classic canvas and Nodes 2.0. Frontend-only: it changes the badge text and
-nothing else.
-
-**Install:** download
-[ComfyUI-CreditPrice.zip](https://github.com/svetozarov/ComfyUI-CreditPrice/releases/latest/download/ComfyUI-CreditPrice.zip),
-unzip into `ComfyUI/custom_nodes` (you should get `custom_nodes/ComfyUI-CreditPrice/__init__.py`)
-and restart ComfyUI. Or `git clone https://github.com/svetozarov/ComfyUI-CreditPrice` inside
-`custom_nodes`. Settings: Settings → **Credit Price**.
-
-License: MIT.
+MIT.
