@@ -1,0 +1,303 @@
+// Credit Price — adds the money value next to Partner Node credit badges.
+//
+// ComfyUI shows Partner (API) node prices in credits: "90.5 credits/Run".
+// This extension rewrites only the badge text at draw time:
+//   "90.5 credits/Run"  ->  "90.5 credits ≈ $0.43/Run"
+// The original price logic is untouched; we only convert the number we see.
+
+import { app } from "../../scripts/app.js";
+
+const EXT = "CreditPrice";
+const S = {
+  enabled: `${EXT}.Enabled`,
+  mode: `${EXT}.Mode`,
+  currency: `${EXT}.Currency`,
+  rateSource: `${EXT}.RateSource`,
+  manualRate: `${EXT}.ManualRate`,
+  creditsPerUsd: `${EXT}.CreditsPerUsd`,
+};
+
+const CURRENCIES = [
+  "USD", "EUR", "AMD", "RUB", "GBP", "CNY", "JPY", "KZT", "GEL",
+  "UAH", "BYN", "TRY", "AED", "INR", "CHF", "CAD", "AUD", "PLN",
+];
+
+const MODE_BOTH = "Credits + currency";
+const MODE_MONEY = "Currency only";
+const RATE_AUTO = "Automatic (daily)";
+const RATE_MANUAL = "Manual";
+
+const RATE_URL = "https://open.er-api.com/v6/latest/USD";
+const RATE_CACHE_KEY = "CreditPrice.rates";
+const RATE_TTL_MS = 12 * 60 * 60 * 1000;
+
+// ---------------------------------------------------------------- settings
+
+function setting(id) {
+  return app.extensionManager?.setting?.get(id);
+}
+
+function redraw() {
+  textCache.clear();
+  app.canvas?.setDirty(true, true);
+  refreshDomBadges();
+}
+
+// ---------------------------------------------------------- exchange rates
+
+let rates = loadCachedRates();
+
+function loadCachedRates() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RATE_CACHE_KEY) || "null");
+    if (raw && raw.rates && typeof raw.time === "number") return raw;
+  } catch (_) { /* ignore broken cache */ }
+  return null;
+}
+
+async function refreshRates(force = false) {
+  if (!force && rates && Date.now() - rates.time < RATE_TTL_MS) return;
+  try {
+    const res = await fetch(RATE_URL, { cache: "no-store" });
+    const data = await res.json();
+    if (data?.result !== "success" || !data.rates) throw new Error("bad payload");
+    rates = { time: Date.now(), rates: data.rates };
+    localStorage.setItem(RATE_CACHE_KEY, JSON.stringify(rates));
+    redraw();
+  } catch (err) {
+    console.warn(`[${EXT}] exchange rate update failed, using cached/manual rate`, err);
+  }
+}
+
+// Units of the chosen currency per 1 USD, or null if unknown.
+function currencyPerUsd() {
+  const code = setting(S.currency) || "USD";
+  if (code === "USD") return 1;
+  if (setting(S.rateSource) === RATE_MANUAL) {
+    const r = Number(setting(S.manualRate));
+    return r > 0 ? r : null;
+  }
+  const r = rates?.rates?.[code];
+  if (r > 0) return r;
+  const manual = Number(setting(S.manualRate));
+  return manual > 0 ? manual : null;
+}
+
+// -------------------------------------------------------- number handling
+
+// The frontend formats credits with the browser's default locale, so we
+// read numbers back with the same separators.
+const parts = new Intl.NumberFormat().formatToParts(12345.6);
+const GROUP = parts.find((p) => p.type === "group")?.value ?? ",";
+const DECIMAL = parts.find((p) => p.type === "decimal")?.value ?? ".";
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const NUMBER_RE = new RegExp(`\\d(?:[\\d${esc(GROUP)}]*\\d)?(?:${esc(DECIMAL)}\\d+)?`, "g");
+
+function parseLocaleNumber(s) {
+  return Number(s.split(GROUP).join("").replace(DECIMAL, "."));
+}
+
+function formatMoney(value, code) {
+  const opts = { style: "currency", currency: code, currencyDisplay: "narrowSymbol" };
+  const abs = Math.abs(value);
+  if (abs === 0) {
+    opts.maximumFractionDigits = 0;
+  } else if (abs < 1) {
+    opts.maximumSignificantDigits = 2;
+  } else if (abs < 100) {
+    opts.minimumFractionDigits = 2;
+    opts.maximumFractionDigits = 2;
+  } else {
+    opts.maximumFractionDigits = 0;
+  }
+  try {
+    return new Intl.NumberFormat(undefined, opts).format(value);
+  } catch (_) {
+    return `${value.toFixed(2)} ${code}`;
+  }
+}
+
+// ------------------------------------------------------ badge text rewrite
+
+const CREDITS_RE = /^(~?)(.*?\d.*?)\s+credits(?=$|[\s/])/;
+const textCache = new Map();
+
+function convertText(text) {
+  if (typeof text !== "string" || !text.includes(" credits")) return text;
+  if (!setting(S.enabled)) return text;
+  const hit = textCache.get(text);
+  if (hit !== undefined) return hit;
+
+  let out = text;
+  const m = text.match(CREDITS_RE);
+  const perUsd = currencyPerUsd();
+  const creditsPerUsd = Number(setting(S.creditsPerUsd)) || 211;
+  if (m && perUsd) {
+    const [whole, tilde, numbers] = m;
+    const code = setting(S.currency) || "USD";
+    const money = numbers.replace(NUMBER_RE, (n) =>
+      formatMoney((parseLocaleNumber(n) / creditsPerUsd) * perUsd, code)
+    );
+    const rest = text.slice(whole.length);
+    out = setting(S.mode) === MODE_MONEY
+      ? `${tilde}${money}${rest}`
+      : `${whole} ≈ ${money}${rest}`;
+  }
+  textCache.set(text, out);
+  return out;
+}
+
+// ------------------------------------------------- classic canvas (LiteGraph)
+
+// Badges are drawn by LGraphNode.prototype.drawBadges with ctx.measureText
+// (width) and ctx.fillText (text). We hand drawBadges a thin wrapper around
+// the real context that rewrites the text in exactly those two calls, so the
+// badge is sized and drawn for the new text. Nothing else is affected.
+function wrapContext(ctx) {
+  return new Proxy(ctx, {
+    get(target, key) {
+      if (key === "fillText" || key === "strokeText") {
+        return (t, ...rest) => target[key](convertText(t), ...rest);
+      }
+      if (key === "measureText") {
+        return (t) => target.measureText(convertText(t));
+      }
+      const v = target[key];
+      return typeof v === "function" ? v.bind(target) : v;
+    },
+    set(target, key, value) {
+      target[key] = value;
+      return true;
+    },
+  });
+}
+
+function patchCanvasBadges() {
+  const proto = globalThis.LiteGraph?.LGraphNode?.prototype;
+  if (!proto || typeof proto.drawBadges !== "function") {
+    console.warn(`[${EXT}] drawBadges not found; canvas badges stay unchanged`);
+    return;
+  }
+  if (proto.drawBadges.__creditPrice) return;
+  const original = proto.drawBadges;
+  const patched = function (ctx, ...args) {
+    const isPriced = this.constructor?.nodeData?.api_node || this.isSubgraphNode?.();
+    if (!isPriced || !setting(S.enabled)) return original.call(this, ctx, ...args);
+    return original.call(this, wrapContext(ctx), ...args);
+  };
+  patched.__creditPrice = true;
+  proto.drawBadges = patched;
+}
+
+// ------------------------------------------------- Vue nodes (Nodes 2.0) DOM
+
+// In the Vue node mode badges are ordinary HTML. We watch for text nodes that
+// contain "credits" and rewrite them, keeping the original for re-conversion.
+const ORIGINAL = new WeakMap();
+
+function processTextNode(node) {
+  const current = node.nodeValue;
+  const known = ORIGINAL.get(node);
+  const source = known && known.out === current ? known.src : current;
+  if (!source || !source.includes(" credits")) return;
+  const out = convertText(source);
+  ORIGINAL.set(node, { src: source, out });
+  if (out !== current) node.nodeValue = out;
+}
+
+function scan(root) {
+  if (!root) return;
+  if (root.nodeType === Node.TEXT_NODE) return processTextNode(root);
+  const host = root.closest?.(".lg-node, [data-node-id]") ?? null;
+  if (!host && !root.querySelector?.("[data-node-id], .lg-node")) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) processTextNode(n);
+}
+
+function refreshDomBadges() {
+  document.querySelectorAll("[data-node-id], .lg-node").forEach(scan);
+}
+
+function watchDom() {
+  const observer = new MutationObserver((records) => {
+    for (const r of records) {
+      if (r.type === "characterData") {
+        if (r.target.parentElement?.closest(".lg-node, [data-node-id]")) processTextNode(r.target);
+      } else {
+        r.addedNodes.forEach(scan);
+      }
+    }
+  });
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+
+// ------------------------------------------------------------- registration
+
+app.registerExtension({
+  name: "svetozarov.CreditPrice",
+  settings: [
+    {
+      id: S.enabled,
+      category: ["Credit Price", "Display", "Enabled"],
+      name: "Show money value next to credit prices",
+      type: "boolean",
+      defaultValue: true,
+      onChange: redraw,
+    },
+    {
+      id: S.mode,
+      category: ["Credit Price", "Display", "Mode"],
+      name: "What to show on the price badge",
+      type: "combo",
+      options: [MODE_BOTH, MODE_MONEY],
+      defaultValue: MODE_BOTH,
+      onChange: redraw,
+    },
+    {
+      id: S.currency,
+      category: ["Credit Price", "Currency", "Code"],
+      name: "Currency",
+      type: "combo",
+      options: CURRENCIES,
+      defaultValue: "USD",
+      onChange: () => { refreshRates(); redraw(); },
+    },
+    {
+      id: S.rateSource,
+      category: ["Credit Price", "Currency", "RateSource"],
+      name: "Exchange rate to USD",
+      tooltip: "Automatic: daily rate from open.er-api.com. Manual: the value below.",
+      type: "combo",
+      options: [RATE_AUTO, RATE_MANUAL],
+      defaultValue: RATE_AUTO,
+      onChange: () => { refreshRates(true); redraw(); },
+    },
+    {
+      id: S.manualRate,
+      category: ["Credit Price", "Currency", "ManualRate"],
+      name: "Manual rate: units of the currency per 1 USD",
+      tooltip: "Used in Manual mode, and as a fallback when the automatic rate is unavailable.",
+      type: "number",
+      attrs: { min: 0, step: 0.0001 },
+      defaultValue: 0,
+      onChange: redraw,
+    },
+    {
+      id: S.creditsPerUsd,
+      category: ["Credit Price", "Currency", "CreditsPerUsd"],
+      name: "Credits per 1 USD (Comfy rate)",
+      tooltip: "Comfy's fixed rate is 211 credits = $1. Change only if Comfy changes it.",
+      type: "number",
+      attrs: { min: 1, step: 1 },
+      defaultValue: 211,
+      onChange: redraw,
+    },
+  ],
+  async setup() {
+    patchCanvasBadges();
+    watchDom();
+    refreshRates();
+    setInterval(() => refreshRates(), RATE_TTL_MS);
+    redraw();
+  },
+});
