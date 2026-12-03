@@ -131,6 +131,8 @@ test("manual rates parsing", () => {
 
 test("money formatting precision", () => {
   assert.equal(formatMoney(0.005687, "USD", "en-US"), "$0.0057");
+  assert.equal(formatMoney(21 / 211, "USD", "en-US"), "$0.10");
+  assert.equal(formatMoney(0.0943, "USD", "en-US"), "$0.094");
   assert.equal(formatMoney(12.345, "USD", "en-US"), "$12.35");
   assert.equal(formatMoney(1234.5, "USD", "en-US"), "$1,235");
   assert.equal(formatMoney(0.43, "XXX-bad", "en-US"), "0.43 XXX-bad");

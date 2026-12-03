@@ -38,9 +38,9 @@ export function formatMoney(value, code, locale) {
   const abs = Math.abs(value);
   if (abs === 0) {
     opts.maximumFractionDigits = 0;
-  } else if (abs < 0.1) {
+  } else if (abs < 0.095) {
     opts.maximumSignificantDigits = 2; // $0.0057, $0.014
-  } else if (abs < 100) {
+  } else if (abs < 100) {            // $0.10 (not $0.1), $12.35
     opts.minimumFractionDigits = 2;
     opts.maximumFractionDigits = 2;
   } else {
