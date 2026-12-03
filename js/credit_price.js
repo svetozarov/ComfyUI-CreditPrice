@@ -2,7 +2,8 @@
 //
 // ComfyUI shows Partner (API) node prices in credits: "90.5 credits/Run".
 // This extension rewrites only the badge text at draw time:
-//   "90.5 credits/Run"  ->  "90.5 credits ≈ $0.43/Run"
+//   "90.5 credits/Run"  ->  "90.5 credits ≈ $0.43 · ₽35.62/Run"
+// The unit after the number (/Run, /second, per 1K tokens…) is kept as is.
 // The original price logic is untouched; we only convert the number we see.
 
 import { app } from "../../scripts/app.js";
@@ -11,14 +12,16 @@ const EXT = "CreditPrice";
 const S = {
   enabled: `${EXT}.Enabled`,
   mode: `${EXT}.Mode`,
-  currency: `${EXT}.Currency`,
+  currency1: `${EXT}.Currency1`,
+  currency2: `${EXT}.Currency2`,
   rateSource: `${EXT}.RateSource`,
-  manualRate: `${EXT}.ManualRate`,
+  manualRates: `${EXT}.ManualRates`,
   creditsPerUsd: `${EXT}.CreditsPerUsd`,
 };
 
+const NONE = "None";
 const CURRENCIES = [
-  "USD", "EUR", "AMD", "RUB", "GBP", "CNY", "JPY", "KZT", "GEL",
+  "USD", "RUB", "EUR", "AMD", "GBP", "CNY", "JPY", "KZT", "GEL",
   "UAH", "BYN", "TRY", "AED", "INR", "CHF", "CAD", "AUD", "PLN",
 ];
 
@@ -69,18 +72,33 @@ async function refreshRates(force = false) {
   }
 }
 
-// Units of the chosen currency per 1 USD, or null if unknown.
-function currencyPerUsd() {
-  const code = setting(S.currency) || "USD";
-  if (code === "USD") return 1;
-  if (setting(S.rateSource) === RATE_MANUAL) {
-    const r = Number(setting(S.manualRate));
-    return r > 0 ? r : null;
+// Manual rates are typed as "RUB=78.5, EUR=0.86" (units per 1 USD).
+function manualRates() {
+  const out = {};
+  const raw = String(setting(S.manualRates) || "");
+  for (const m of raw.matchAll(/([A-Za-z]{3})\s*[=:]\s*([\d.,]+)/g)) {
+    const v = Number(m[2].replace(",", "."));
+    if (v > 0) out[m[1].toUpperCase()] = v;
   }
-  const r = rates?.rates?.[code];
-  if (r > 0) return r;
-  const manual = Number(setting(S.manualRate));
-  return manual > 0 ? manual : null;
+  return out;
+}
+
+// Units of a currency per 1 USD, or null if unknown.
+function ratePerUsd(code) {
+  if (code === "USD") return 1;
+  const manual = manualRates()[code] ?? null;
+  if (setting(S.rateSource) === RATE_MANUAL) return manual;
+  const auto = rates?.rates?.[code];
+  return auto > 0 ? auto : manual;
+}
+
+// The chosen currencies (1 or 2) that have a known rate.
+function activeCurrencies() {
+  const codes = [setting(S.currency1), setting(S.currency2)]
+    .filter((c) => c && c !== NONE);
+  return [...new Set(codes)]
+    .map((code) => ({ code, rate: ratePerUsd(code) }))
+    .filter((c) => c.rate);
 }
 
 // -------------------------------------------------------- number handling
@@ -123,18 +141,19 @@ const CREDITS_RE = /^(~?)(.*?\d.*?)\s+credits(?=$|[\s/])/;
 const textCache = new Map();
 
 // Splits "~1.2-6 credits per 1K tokens" into its pieces and converts the
-// numbers: { tilde: "~", money: "$0.0057-$0.028", rest: " per 1K tokens" }.
+// numbers into every chosen currency:
+//   { tilde: "~", money: "$0.0057-$0.028 · ₽0.45-₽2.21", rest: " per 1K tokens" }
 // Returns null when the text is not a credit price or no rate is known.
 function convertParts(text) {
   const m = text.match(CREDITS_RE);
-  const perUsd = currencyPerUsd();
-  if (!m || !perUsd) return null;
+  const currencies = activeCurrencies();
+  if (!m || !currencies.length) return null;
   const [whole, tilde, numbers] = m;
   const creditsPerUsd = Number(setting(S.creditsPerUsd)) || 211;
-  const code = setting(S.currency) || "USD";
-  const money = numbers.replace(NUMBER_RE, (n) =>
-    formatMoney((parseLocaleNumber(n) / creditsPerUsd) * perUsd, code)
-  );
+  const money = currencies
+    .map(({ code, rate }) => numbers.replace(NUMBER_RE, (n) =>
+      formatMoney((parseLocaleNumber(n) / creditsPerUsd) * rate, code)))
+    .join(" · ");
   return { whole, tilde, money, rest: text.slice(whole.length) };
 }
 
@@ -298,31 +317,39 @@ app.registerExtension({
       onChange: redraw,
     },
     {
-      id: S.manualRate,
-      category: ["Credit Price", "Currency", "ManualRate"],
-      name: "Manual rate: units of the currency per 1 USD",
+      id: S.manualRates,
+      category: ["Credit Price", "Currency", "ManualRates"],
+      name: "Manual rates per 1 USD, e.g. RUB=78.5, EUR=0.86",
       tooltip: "Used in Manual mode, and as a fallback when the automatic rate is unavailable.",
-      type: "number",
-      attrs: { min: 0, step: 0.0001 },
-      defaultValue: 0,
+      type: "text",
+      defaultValue: "",
       onChange: redraw,
     },
     {
       id: S.rateSource,
       category: ["Credit Price", "Currency", "RateSource"],
-      name: "Exchange rate to USD",
-      tooltip: "Automatic: daily rate from open.er-api.com. Manual: the value below.",
+      name: "Exchange rates",
+      tooltip: "Automatic: current rates from open.er-api.com, refreshed every 12 hours. Manual: the rates below.",
       type: "combo",
       options: [RATE_AUTO, RATE_MANUAL],
       defaultValue: RATE_AUTO,
       onChange: () => { refreshRates(true); redraw(); },
     },
     {
-      id: S.currency,
-      category: ["Credit Price", "Currency", "Code"],
-      name: "Currency",
+      id: S.currency2,
+      category: ["Credit Price", "Currency", "Code2"],
+      name: "Second currency",
       type: "combo",
-      options: CURRENCIES,
+      options: [NONE, ...CURRENCIES],
+      defaultValue: "RUB",
+      onChange: () => { refreshRates(); redraw(); },
+    },
+    {
+      id: S.currency1,
+      category: ["Credit Price", "Currency", "Code1"],
+      name: "First currency",
+      type: "combo",
+      options: [NONE, ...CURRENCIES],
       defaultValue: "USD",
       onChange: () => { refreshRates(); redraw(); },
     },
