@@ -122,27 +122,33 @@ function formatMoney(value, code) {
 const CREDITS_RE = /^(~?)(.*?\d.*?)\s+credits(?=$|[\s/])/;
 const textCache = new Map();
 
+// Splits "~1.2-6 credits per 1K tokens" into its pieces and converts the
+// numbers: { tilde: "~", money: "$0.0057-$0.028", rest: " per 1K tokens" }.
+// Returns null when the text is not a credit price or no rate is known.
+function convertParts(text) {
+  const m = text.match(CREDITS_RE);
+  const perUsd = currencyPerUsd();
+  if (!m || !perUsd) return null;
+  const [whole, tilde, numbers] = m;
+  const creditsPerUsd = Number(setting(S.creditsPerUsd)) || 211;
+  const code = setting(S.currency) || "USD";
+  const money = numbers.replace(NUMBER_RE, (n) =>
+    formatMoney((parseLocaleNumber(n) / creditsPerUsd) * perUsd, code)
+  );
+  return { whole, tilde, money, rest: text.slice(whole.length) };
+}
+
 function convertText(text) {
   if (typeof text !== "string" || !text.includes(" credits")) return text;
   if (!setting(S.enabled)) return text;
   const hit = textCache.get(text);
   if (hit !== undefined) return hit;
 
-  let out = text;
-  const m = text.match(CREDITS_RE);
-  const perUsd = currencyPerUsd();
-  const creditsPerUsd = Number(setting(S.creditsPerUsd)) || 211;
-  if (m && perUsd) {
-    const [whole, tilde, numbers] = m;
-    const code = setting(S.currency) || "USD";
-    const money = numbers.replace(NUMBER_RE, (n) =>
-      formatMoney((parseLocaleNumber(n) / creditsPerUsd) * perUsd, code)
-    );
-    const rest = text.slice(whole.length);
-    out = setting(S.mode) === MODE_MONEY
-      ? `${tilde}${money}${rest}`
-      : `${whole} ≈ ${money}${rest}`;
-  }
+  const p = convertParts(text);
+  const out = !p ? text
+    : setting(S.mode) === MODE_MONEY
+      ? `${p.tilde}${p.money}${p.rest}`
+      : `${p.whole} ≈ ${p.money}${p.rest}`;
   textCache.set(text, out);
   return out;
 }
@@ -191,40 +197,84 @@ function patchCanvasBadges() {
 
 // ------------------------------------------------- Vue nodes (Nodes 2.0) DOM
 
-// In the Vue node mode badges are ordinary HTML. We watch for text nodes that
-// contain "credits" and rewrite them, keeping the original for re-conversion.
+// In the Vue node mode the badge is HTML made of two parts:
+//   <span data-testid="credit-badge-required">…<span>90.5</span></span>
+//   <span data-testid="credit-badge-rest"><span>credits/Run</span></span>
+// We rewrite the text inside those two spans only and remember the original
+// text, so the badge can be re-converted when the price or settings change.
+const REQUIRED = '[data-testid="credit-badge-required"]';
+const REST = '[data-testid="credit-badge-rest"]';
 const ORIGINAL = new WeakMap();
 
-function processTextNode(node) {
-  const current = node.nodeValue;
-  const known = ORIGINAL.get(node);
-  const source = known && known.out === current ? known.src : current;
-  if (!source || !source.includes(" credits")) return;
-  const out = convertText(source);
-  ORIGINAL.set(node, { src: source, out });
-  if (out !== current) node.nodeValue = out;
+function firstText(el) {
+  return document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
 }
 
-function scan(root) {
-  if (!root) return;
-  if (root.nodeType === Node.TEXT_NODE) return processTextNode(root);
-  const host = root.closest?.(".lg-node, [data-node-id]") ?? null;
-  if (!host && !root.querySelector?.("[data-node-id], .lg-node")) return;
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) processTextNode(n);
+function sourceOf(textNode) {
+  const known = ORIGINAL.get(textNode);
+  return known && known.out === textNode.nodeValue ? known.src : textNode.nodeValue;
+}
+
+function write(textNode, src, out) {
+  ORIGINAL.set(textNode, { src, out });
+  if (textNode.nodeValue !== out) textNode.nodeValue = out;
+}
+
+function processBadge(required) {
+  const rest = required.nextElementSibling;
+  if (!rest?.matches(REST)) return;
+  const numNode = firstText(required);
+  const restNode = firstText(rest);
+  if (!numNode || !restNode) return;
+
+  const numSrc = sourceOf(numNode);
+  const restSrc = sourceOf(restNode);
+  let numOut = numSrc;
+  let restOut = restSrc;
+  if (setting(S.enabled) && /^credits\b/.test(restSrc)) {
+    const p = convertParts(`${numSrc} ${restSrc}`);
+    if (p) {
+      if (setting(S.mode) === MODE_MONEY) {
+        numOut = `${p.tilde}${p.money}`;
+        restOut = p.rest.trimStart();
+      } else {
+        restOut = `credits ≈ ${p.money}${p.rest}`;
+      }
+    }
+  }
+  write(numNode, numSrc, numOut);
+  write(restNode, restSrc, restOut);
 }
 
 function refreshDomBadges() {
-  document.querySelectorAll("[data-node-id], .lg-node").forEach(scan);
+  document.querySelectorAll(REQUIRED).forEach(processBadge);
 }
 
 function watchDom() {
+  const pending = new Set();
+  let scheduled = false;
+  const flush = () => {
+    scheduled = false;
+    pending.forEach(processBadge);
+    pending.clear();
+  };
+  const queue = (el) => {
+    if (!el) return;
+    pending.add(el);
+    if (!scheduled) {
+      scheduled = true;
+      requestAnimationFrame(flush);
+    }
+  };
   const observer = new MutationObserver((records) => {
     for (const r of records) {
-      if (r.type === "characterData") {
-        if (r.target.parentElement?.closest(".lg-node, [data-node-id]")) processTextNode(r.target);
-      } else {
-        r.addedNodes.forEach(scan);
+      const target = r.type === "characterData" ? r.target.parentElement : r.target;
+      const badge = target?.closest?.('[data-testid^="credit-badge"]');
+      if (badge) queue(badge.matches(REQUIRED) ? badge : badge.previousElementSibling);
+      for (const added of r.addedNodes) {
+        if (added.nodeType !== Node.ELEMENT_NODE) continue;
+        if (added.matches(REQUIRED)) queue(added);
+        added.querySelectorAll(REQUIRED).forEach(queue);
       }
     }
   });
