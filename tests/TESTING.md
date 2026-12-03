@@ -44,10 +44,10 @@
 
 ## Как прогнать тесты заново
 
-**Автотесты логики** (нужен Node.js):
+**Автотесты логики** (нужен Node.js), из папки плагина:
 
-```powershell
-node --test P:\ComfyUI_NODES\nodes\ComfyUI-CreditPrice\tests\core.test.mjs
+```
+node --test tests/core.test.mjs
 ```
 
 **Проверка в живом ComfyUI** — после обновления ComfyUI и перед публикацией новой версии:
@@ -63,7 +63,8 @@ node --test P:\ComfyUI_NODES\nodes\ComfyUI-CreditPrice\tests\core.test.mjs
 - [x] Автотесты логики зелёные.
 - [x] Проверка на всех платных нодах, оба режима, без ошибок.
 - [x] Плагин не ломает интерфейс при ошибках.
-- [ ] Лицензия (файл LICENSE) — выбрать.
-- [ ] Описание на английском — для публикации шире русскоязычной аудитории.
-- [ ] `pyproject.toml` — нужен для публикации в Comfy Registry / ComfyUI-Manager.
-- [ ] Публичный репозиторий на GitHub (сейчас плагин лежит в приватном `ComfyUI_NODES`).
+- [x] Лицензия MIT.
+- [x] Краткое описание на английском в README.
+- [x] `pyproject.toml` (для будущей публикации в Comfy Registry нужно вписать PublisherId).
+- [x] Публичный репозиторий: https://github.com/svetozarov/ComfyUI-CreditPrice
+- [ ] Comfy Registry — тогда плагин можно будет найти поиском в ComfyUI-Manager.

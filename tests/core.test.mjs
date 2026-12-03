@@ -1,5 +1,5 @@
 // Unit tests for the pure conversion logic.
-// Run: node --test P:\ComfyUI_NODES\nodes\ComfyUI-CreditPrice\tests
+// Run from the plugin folder: node --test tests/core.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
