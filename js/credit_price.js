@@ -14,12 +14,13 @@ const S = {
   mode: `${EXT}.Mode`,
   currency1: `${EXT}.Currency1`,
   currency2: `${EXT}.Currency2`,
+  show1: `${EXT}.ShowCurrency1`,
+  show2: `${EXT}.ShowCurrency2`,
   rateSource: `${EXT}.RateSource`,
   manualRates: `${EXT}.ManualRates`,
   creditsPerUsd: `${EXT}.CreditsPerUsd`,
 };
 
-const NONE = "None";
 const CURRENCIES = [
   "USD", "RUB", "EUR", "AMD", "GBP", "CNY", "JPY", "KZT", "GEL",
   "UAH", "BYN", "TRY", "AED", "INR", "CHF", "CAD", "AUD", "PLN",
@@ -92,10 +93,12 @@ function ratePerUsd(code) {
   return auto > 0 ? auto : manual;
 }
 
-// The chosen currencies (1 or 2) that have a known rate.
+// The switched-on currencies (0, 1 or 2) that have a known rate.
 function activeCurrencies() {
-  const codes = [setting(S.currency1), setting(S.currency2)]
-    .filter((c) => c && c !== NONE);
+  const codes = [
+    setting(S.show1) && setting(S.currency1),
+    setting(S.show2) && setting(S.currency2),
+  ].filter(Boolean);
   return [...new Set(codes)]
     .map((code) => ({ code, rate: ratePerUsd(code) }))
     .filter((c) => c.rate);
@@ -340,18 +343,34 @@ app.registerExtension({
       category: ["Credit Price", "Currency", "Code2"],
       name: "Second currency",
       type: "combo",
-      options: [NONE, ...CURRENCIES],
+      options: CURRENCIES,
       defaultValue: "RUB",
       onChange: () => { refreshRates(); redraw(); },
+    },
+    {
+      id: S.show2,
+      category: ["Credit Price", "Currency", "Show2"],
+      name: "Show second currency",
+      type: "boolean",
+      defaultValue: true,
+      onChange: redraw,
     },
     {
       id: S.currency1,
       category: ["Credit Price", "Currency", "Code1"],
       name: "First currency",
       type: "combo",
-      options: [NONE, ...CURRENCIES],
+      options: CURRENCIES,
       defaultValue: "USD",
       onChange: () => { refreshRates(); redraw(); },
+    },
+    {
+      id: S.show1,
+      category: ["Credit Price", "Currency", "Show1"],
+      name: "Show first currency",
+      type: "boolean",
+      defaultValue: true,
+      onChange: redraw,
     },
     {
       id: S.mode,
