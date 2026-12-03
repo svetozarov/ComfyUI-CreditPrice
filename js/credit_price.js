@@ -253,7 +253,9 @@ function watchDom() {
     pending.add(el);
     if (!scheduled) {
       scheduled = true;
-      requestAnimationFrame(flush);
+      // A microtask, not requestAnimationFrame: frames do not run in hidden
+      // or background tabs, and the badge must follow the price there too.
+      queueMicrotask(flush);
     }
   };
   const observer = new MutationObserver((records) => {
