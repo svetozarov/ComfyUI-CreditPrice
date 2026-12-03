@@ -1,15 +1,18 @@
 # Credit Price для ComfyUI
 
 Платные API-ноды ComfyUI (Partner Nodes) показывают цену в кредитах. Между собой их сравнивать
-можно, а понять, сколько это в деньгах, нельзя. Плагин дописывает рядом сумму в долларах
-и рублях (или в других валютах) по текущему курсу.
+можно, а понять, сколько это в деньгах, нельзя. Плагин дописывает рядом сумму в долларах.
+В настройках можно включить вторую валюту — рубли или другую — по текущему курсу.
 
-![Цена на ноде](docs/badge.png)
+![Цена на ноде (включена вторая валюта)](docs/badge.png)
 
 ```
+90.5 credits/30 frames   →   90.5 credits ≈ $0.43/30 frames
+51.3 credits/second      →   51.3 credits ≈ $0.24/second
+~6.3-12.7 credits/Run    →   ~6.3-12.7 credits ≈ $0.03-$0.06/Run
+
+со второй валютой (RUB):
 90.5 credits/30 frames   →   90.5 credits ≈ $0.43 · ₽35.62/30 frames
-51.3 credits/second      →   51.3 credits ≈ $0.24 · ₽20.19/second
-~6.3-12.7 credits/Run    →   ~6.3-12.7 credits ≈ $0.03-$0.06 · ₽2.48-₽5.00/Run
 ```
 
 - Единица цены остаётся как у ComfyUI: `/Run` — за запуск, `/second` — за секунду видео,
@@ -32,7 +35,8 @@
 3. Распакуйте архив в эту папку. Должно получиться
    `custom_nodes\ComfyUI-CreditPrice\__init__.py` — без лишней вложенной папки.
 4. Полностью перезапустите ComfyUI (закрыть и открыть заново, а не просто обновить страницу).
-5. Готово: на любой платной ноде рядом с кредитами появится `≈ $… · ₽…`.
+5. Готово: на любой платной ноде рядом с кредитами появится `≈ $…`. Рубли включаются
+   в настройках (см. ниже).
 
 ### Способ 2. Через git — если git установлен
 
@@ -66,7 +70,7 @@ git clone https://github.com/svetozarov/ComfyUI-CreditPrice
 | Настройка | Что делает |
 |---|---|
 | Show first currency / First currency | Первая валюта и её переключатель. По умолчанию USD |
-| Show second currency / Second currency | Вторая валюта и её переключатель. По умолчанию RUB |
+| Show second currency / Second currency | Вторая валюта и её переключатель. По умолчанию выключена; если включить — RUB, можно выбрать другую |
 | Exchange rates | `Automatic (daily)` — текущий курс из интернета, обновляется раз в 12 часов; `Manual` — ваши курсы из поля ниже |
 | Manual rates | Курсы вручную, сколько единиц валюты за 1 доллар: `RUB=78.5, EUR=0.86`. Работают в режиме `Manual` и как запасной вариант без интернета |
 | Credits per 1 USD | Курс Comfy: 211 кредитов = $1. Менять, только если Comfy его изменит |
@@ -80,8 +84,8 @@ CAD, AUD, PLN.
 
 - **Ничего не изменилось** — ComfyUI нужно перезапустить полностью. Проверьте, что файл
   лежит именно в `custom_nodes\ComfyUI-CreditPrice\__init__.py`, а не на уровень глубже.
-- **Показываются только доллары** — курс второй валюты ещё не загрузился (нужен интернет)
-  или выбран ручной режим без курса. Впишите курс в Manual rates.
+- **Включил вторую валюту, а показываются только доллары** — курс ещё не загрузился (нужен
+  интернет) или выбран ручной режим без курса. Впишите курс в Manual rates.
 - **После обновления ComfyUI суммы пропали** — плагин опирается на внутреннее устройство
   интерфейса ComfyUI. Если оно изменилось, плагин просто перестаёт пересчитывать, кредиты
   остаются как были. Напишите в Issues этого репозитория.
@@ -100,8 +104,8 @@ CAD, AUD, PLN.
 ## English
 
 **Credit Price** shows the money value next to ComfyUI Partner Node credit prices:
-`90.5 credits/Run → 90.5 credits ≈ $0.43 · ₽35.62/Run`. Two currencies at once (USD and RUB by
-default, 18 to choose from), live exchange rates (open.er-api.com, cached for 12 hours) or manual
+`90.5 credits/Run → 90.5 credits ≈ $0.43/Run`. USD by default; an optional second currency
+(18 to choose from, e.g. `≈ $0.43 · €0.37`), live exchange rates (open.er-api.com, cached for 12 hours) or manual
 rates. Works with the classic canvas and Nodes 2.0. Frontend-only: it changes the badge text and
 nothing else.
 

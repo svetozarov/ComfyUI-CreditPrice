@@ -2,7 +2,8 @@
 //
 // ComfyUI shows Partner (API) node prices in credits: "90.5 credits/Run".
 // This extension rewrites only the badge text at draw time:
-//   "90.5 credits/Run"  ->  "90.5 credits ≈ $0.43 · ₽35.62/Run"
+//   "90.5 credits/Run"  ->  "90.5 credits ≈ $0.43/Run"
+//   with a second currency switched on: "90.5 credits ≈ $0.43 · ₽35.62/Run"
 // The unit after the number (/Run, /second, per 1K tokens…) is kept as is.
 // The original price logic is untouched; we only convert the number we see.
 //
@@ -341,7 +342,7 @@ if (globalThis.__creditPriceLoaded) {
         category: ["Credit Price", "Currency", "Show2"],
         name: "Show second currency",
         type: "boolean",
-        defaultValue: true,
+        defaultValue: false,
         onChange: redraw,
       },
       {
