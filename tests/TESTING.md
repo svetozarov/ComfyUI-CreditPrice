@@ -65,6 +65,6 @@ node --test tests/core.test.mjs
 - [x] Плагин не ломает интерфейс при ошибках.
 - [x] Лицензия MIT.
 - [x] Краткое описание на английском в README.
-- [x] `pyproject.toml` (для будущей публикации в Comfy Registry нужно вписать PublisherId).
+- [x] `pyproject.toml`, PublisherId `svetozarov`.
 - [x] Публичный репозиторий: https://github.com/svetozarov/ComfyUI-CreditPrice
-- [ ] Comfy Registry — тогда плагин можно будет найти поиском в ComfyUI-Manager.
+- [ ] Comfy Registry — workflow `.github/workflows/publish.yml` готов, ждёт секрет `REGISTRY_ACCESS_TOKEN` в публичном репозитории.

@@ -9,6 +9,6 @@ dependencies = []
 Repository = "https://github.com/svetozarov/ComfyUI-CreditPrice"
 
 [tool.comfy]
-PublisherId = ""
+PublisherId = "svetozarov"
 DisplayName = "Credit Price"
 Icon = ""
