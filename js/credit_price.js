@@ -5,8 +5,12 @@
 //   "90.5 credits/Run"  ->  "90.5 credits ≈ $0.43 · ₽35.62/Run"
 // The unit after the number (/Run, /second, per 1K tokens…) is kept as is.
 // The original price logic is untouched; we only convert the number we see.
+//
+// Safety rule: any error here must leave the original badge untouched and
+// must never break drawing of the canvas.
 
 import { app } from "../../scripts/app.js";
+import { parseManualRates, renderSplit, renderText } from "./core.js";
 
 const EXT = "CreditPrice";
 const S = {
@@ -35,16 +39,23 @@ const RATE_URL = "https://open.er-api.com/v6/latest/USD";
 const RATE_CACHE_KEY = "CreditPrice.rates";
 const RATE_TTL_MS = 12 * 60 * 60 * 1000;
 
+const warnOnce = (() => {
+  const seen = new Set();
+  return (key, ...args) => {
+    if (seen.has(key)) return;
+    seen.add(key);
+    console.warn(`[${EXT}]`, ...args);
+  };
+})();
+
 // ---------------------------------------------------------------- settings
 
 function setting(id) {
-  return app.extensionManager?.setting?.get(id);
-}
-
-function redraw() {
-  textCache.clear();
-  app.canvas?.setDirty(true, true);
-  refreshDomBadges();
+  try {
+    return app.extensionManager?.setting?.get(id);
+  } catch (_) {
+    return undefined;
+  }
 }
 
 // ---------------------------------------------------------- exchange rates
@@ -55,7 +66,7 @@ function loadCachedRates() {
   try {
     const raw = JSON.parse(localStorage.getItem(RATE_CACHE_KEY) || "null");
     if (raw && raw.rates && typeof raw.time === "number") return raw;
-  } catch (_) { /* ignore broken cache */ }
+  } catch (_) { /* broken cache: ignore */ }
   return null;
 }
 
@@ -69,95 +80,49 @@ async function refreshRates(force = false) {
     localStorage.setItem(RATE_CACHE_KEY, JSON.stringify(rates));
     redraw();
   } catch (err) {
-    console.warn(`[${EXT}] exchange rate update failed, using cached/manual rate`, err);
+    warnOnce("rates", "exchange rate update failed; using cached or manual rates", err);
   }
-}
-
-// Manual rates are typed as "RUB=78.5, EUR=0.86" (units per 1 USD).
-function manualRates() {
-  const out = {};
-  const raw = String(setting(S.manualRates) || "");
-  for (const m of raw.matchAll(/([A-Za-z]{3})\s*[=:]\s*([\d.,]+)/g)) {
-    const v = Number(m[2].replace(",", "."));
-    if (v > 0) out[m[1].toUpperCase()] = v;
-  }
-  return out;
 }
 
 // Units of a currency per 1 USD, or null if unknown.
 function ratePerUsd(code) {
   if (code === "USD") return 1;
-  const manual = manualRates()[code] ?? null;
+  const manual = parseManualRates(setting(S.manualRates))[code] ?? null;
   if (setting(S.rateSource) === RATE_MANUAL) return manual;
   const auto = rates?.rates?.[code];
   return auto > 0 ? auto : manual;
 }
 
-// The switched-on currencies (0, 1 or 2) that have a known rate.
-function activeCurrencies() {
+function currentOptions() {
   const codes = [
     setting(S.show1) && setting(S.currency1),
     setting(S.show2) && setting(S.currency2),
   ].filter(Boolean);
-  return [...new Set(codes)]
-    .map((code) => ({ code, rate: ratePerUsd(code) }))
-    .filter((c) => c.rate);
+  return {
+    currencies: [...new Set(codes)].map((code) => ({ code, rate: ratePerUsd(code) })),
+    creditsPerUsd: Number(setting(S.creditsPerUsd)) || 211,
+    mode: setting(S.mode) === MODE_MONEY ? "money" : "both",
+    locale: undefined, // same as the frontend's own credit formatting
+  };
 }
 
-// -------------------------------------------------------- number handling
-
-// The frontend formats credits with the browser's default locale, so we
-// read numbers back with the same separators.
-const parts = new Intl.NumberFormat().formatToParts(12345.6);
-const GROUP = parts.find((p) => p.type === "group")?.value ?? ",";
-const DECIMAL = parts.find((p) => p.type === "decimal")?.value ?? ".";
-const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const NUMBER_RE = new RegExp(`\\d(?:[\\d${esc(GROUP)}]*\\d)?(?:${esc(DECIMAL)}\\d+)?`, "g");
-
-function parseLocaleNumber(s) {
-  return Number(s.split(GROUP).join("").replace(DECIMAL, "."));
-}
-
-function formatMoney(value, code) {
-  const opts = { style: "currency", currency: code, currencyDisplay: "narrowSymbol" };
-  const abs = Math.abs(value);
-  if (abs === 0) {
-    opts.maximumFractionDigits = 0;
-  } else if (abs < 1) {
-    opts.maximumSignificantDigits = 2;
-  } else if (abs < 100) {
-    opts.minimumFractionDigits = 2;
-    opts.maximumFractionDigits = 2;
-  } else {
-    opts.maximumFractionDigits = 0;
-  }
-  try {
-    return new Intl.NumberFormat(undefined, opts).format(value);
-  } catch (_) {
-    return `${value.toFixed(2)} ${code}`;
-  }
-}
-
-// ------------------------------------------------------ badge text rewrite
-
-const CREDITS_RE = /^(~?)(.*?\d.*?)\s+credits(?=$|[\s/])/;
+// Options are rebuilt only when settings or rates change, not per frame.
+let options = null;
 const textCache = new Map();
 
-// Splits "~1.2-6 credits per 1K tokens" into its pieces and converts the
-// numbers into every chosen currency:
-//   { tilde: "~", money: "$0.0057-$0.028 · ₽0.45-₽2.21", rest: " per 1K tokens" }
-// Returns null when the text is not a credit price or no rate is known.
-function convertParts(text) {
-  const m = text.match(CREDITS_RE);
-  const currencies = activeCurrencies();
-  if (!m || !currencies.length) return null;
-  const [whole, tilde, numbers] = m;
-  const creditsPerUsd = Number(setting(S.creditsPerUsd)) || 211;
-  const money = currencies
-    .map(({ code, rate }) => numbers.replace(NUMBER_RE, (n) =>
-      formatMoney((parseLocaleNumber(n) / creditsPerUsd) * rate, code)))
-    .join(" · ");
-  return { whole, tilde, money, rest: text.slice(whole.length) };
+function opts() {
+  return (options ??= currentOptions());
+}
+
+function redraw() {
+  options = null;
+  textCache.clear();
+  try {
+    app.canvas?.setDirty(true, true);
+    refreshDomBadges();
+  } catch (err) {
+    warnOnce("redraw", "redraw failed", err);
+  }
 }
 
 function convertText(text) {
@@ -165,12 +130,13 @@ function convertText(text) {
   if (!setting(S.enabled)) return text;
   const hit = textCache.get(text);
   if (hit !== undefined) return hit;
-
-  const p = convertParts(text);
-  const out = !p ? text
-    : setting(S.mode) === MODE_MONEY
-      ? `${p.tilde}${p.money}${p.rest}`
-      : `${p.whole} ≈ ${p.money}${p.rest}`;
+  let out = text;
+  try {
+    out = renderText(text, opts());
+  } catch (err) {
+    warnOnce("convert", "could not convert badge text", text, err);
+  }
+  if (textCache.size > 2000) textCache.clear();
   textCache.set(text, out);
   return out;
 }
@@ -179,8 +145,8 @@ function convertText(text) {
 
 // Badges are drawn by LGraphNode.prototype.drawBadges with ctx.measureText
 // (width) and ctx.fillText (text). We hand drawBadges a thin wrapper around
-// the real context that rewrites the text in exactly those two calls, so the
-// badge is sized and drawn for the new text. Nothing else is affected.
+// the real context that rewrites the text in exactly those calls, so the badge
+// is sized and drawn for the new text. Nothing else is affected.
 function wrapContext(ctx) {
   return new Proxy(ctx, {
     get(target, key) {
@@ -203,15 +169,24 @@ function wrapContext(ctx) {
 function patchCanvasBadges() {
   const proto = globalThis.LiteGraph?.LGraphNode?.prototype;
   if (!proto || typeof proto.drawBadges !== "function") {
-    console.warn(`[${EXT}] drawBadges not found; canvas badges stay unchanged`);
+    warnOnce("patch", "drawBadges not found: canvas badges stay in credits");
     return;
   }
   if (proto.drawBadges.__creditPrice) return;
   const original = proto.drawBadges;
   const patched = function (ctx, ...args) {
-    const isPriced = this.constructor?.nodeData?.api_node || this.isSubgraphNode?.();
-    if (!isPriced || !setting(S.enabled)) return original.call(this, ctx, ...args);
-    return original.call(this, wrapContext(ctx), ...args);
+    let priced = false;
+    try {
+      priced = setting(S.enabled) &&
+        (this.constructor?.nodeData?.api_node || this.isSubgraphNode?.());
+    } catch (_) { /* fall through to the original */ }
+    if (!priced) return original.call(this, ctx, ...args);
+    try {
+      return original.call(this, wrapContext(ctx), ...args);
+    } catch (err) {
+      warnOnce("draw", "badge drawing with conversion failed; drawing original", err);
+      return original.call(this, ctx, ...args);
+    }
   };
   patched.__creditPrice = true;
   proto.drawBadges = patched;
@@ -243,29 +218,22 @@ function write(textNode, src, out) {
 }
 
 function processBadge(required) {
-  const rest = required.nextElementSibling;
-  if (!rest?.matches(REST)) return;
-  const numNode = firstText(required);
-  const restNode = firstText(rest);
-  if (!numNode || !restNode) return;
-
-  const numSrc = sourceOf(numNode);
-  const restSrc = sourceOf(restNode);
-  let numOut = numSrc;
-  let restOut = restSrc;
-  if (setting(S.enabled) && /^credits\b/.test(restSrc)) {
-    const p = convertParts(`${numSrc} ${restSrc}`);
-    if (p) {
-      if (setting(S.mode) === MODE_MONEY) {
-        numOut = `${p.tilde}${p.money}`;
-        restOut = p.rest.trimStart();
-      } else {
-        restOut = `credits ≈ ${p.money}${p.rest}`;
-      }
-    }
+  try {
+    const rest = required?.nextElementSibling;
+    if (!rest?.matches(REST)) return;
+    const numNode = firstText(required);
+    const restNode = firstText(rest);
+    if (!numNode || !restNode) return;
+    const numSrc = sourceOf(numNode);
+    const restSrc = sourceOf(restNode);
+    const out = setting(S.enabled)
+      ? renderSplit(numSrc, restSrc, opts())
+      : { num: numSrc, rest: restSrc };
+    write(numNode, numSrc, out.num);
+    write(restNode, restSrc, out.rest);
+  } catch (err) {
+    warnOnce("dom", "could not convert a Nodes 2.0 badge", err);
   }
-  write(numNode, numSrc, numOut);
-  write(restNode, restSrc, restOut);
 }
 
 function refreshDomBadges() {
@@ -289,15 +257,19 @@ function watchDom() {
     }
   };
   const observer = new MutationObserver((records) => {
-    for (const r of records) {
-      const target = r.type === "characterData" ? r.target.parentElement : r.target;
-      const badge = target?.closest?.('[data-testid^="credit-badge"]');
-      if (badge) queue(badge.matches(REQUIRED) ? badge : badge.previousElementSibling);
-      for (const added of r.addedNodes) {
-        if (added.nodeType !== Node.ELEMENT_NODE) continue;
-        if (added.matches(REQUIRED)) queue(added);
-        added.querySelectorAll(REQUIRED).forEach(queue);
+    try {
+      for (const r of records) {
+        const target = r.type === "characterData" ? r.target.parentElement : r.target;
+        const badge = target?.closest?.('[data-testid^="credit-badge"]');
+        if (badge) queue(badge.matches(REQUIRED) ? badge : badge.previousElementSibling);
+        for (const added of r.addedNodes) {
+          if (added.nodeType !== Node.ELEMENT_NODE) continue;
+          if (added.matches(REQUIRED)) queue(added);
+          added.querySelectorAll(REQUIRED).forEach(queue);
+        }
       }
+    } catch (err) {
+      warnOnce("observer", "DOM observer error", err);
     }
   });
   observer.observe(document.body, { childList: true, subtree: true, characterData: true });
@@ -305,96 +277,106 @@ function watchDom() {
 
 // ------------------------------------------------------------- registration
 
-app.registerExtension({
-  name: "svetozarov.CreditPrice",
-  settings: [
-    // ComfyUI lists settings bottom-up, so they are declared in reverse.
-    {
-      id: S.creditsPerUsd,
-      category: ["Credit Price", "Currency", "CreditsPerUsd"],
-      name: "Credits per 1 USD (Comfy rate)",
-      tooltip: "Comfy's fixed rate is 211 credits = $1. Change only if Comfy changes it.",
-      type: "number",
-      attrs: { min: 1, step: 1 },
-      defaultValue: 211,
-      onChange: redraw,
+// A second copy of the plugin (e.g. installed twice) must not convert twice.
+if (globalThis.__creditPriceLoaded) {
+  console.warn(`[${EXT}] already loaded from another folder; this copy is skipped`);
+} else {
+  globalThis.__creditPriceLoaded = true;
+  app.registerExtension({
+    name: "svetozarov.CreditPrice",
+    settings: [
+      // ComfyUI lists settings bottom-up, so they are declared in reverse.
+      {
+        id: S.creditsPerUsd,
+        category: ["Credit Price", "Currency", "CreditsPerUsd"],
+        name: "Credits per 1 USD (Comfy rate)",
+        tooltip: "Comfy's fixed rate is 211 credits = $1. Change only if Comfy changes it.",
+        type: "number",
+        attrs: { min: 1, step: 1 },
+        defaultValue: 211,
+        onChange: redraw,
+      },
+      {
+        id: S.manualRates,
+        category: ["Credit Price", "Currency", "ManualRates"],
+        name: "Manual rates per 1 USD, e.g. RUB=78.5, EUR=0.86",
+        tooltip: "Used in Manual mode, and as a fallback when the automatic rate is unavailable.",
+        type: "text",
+        defaultValue: "",
+        onChange: redraw,
+      },
+      {
+        id: S.rateSource,
+        category: ["Credit Price", "Currency", "RateSource"],
+        name: "Exchange rates",
+        tooltip: "Automatic: current rates from open.er-api.com, refreshed every 12 hours. Manual: the rates below.",
+        type: "combo",
+        options: [RATE_AUTO, RATE_MANUAL],
+        defaultValue: RATE_AUTO,
+        onChange: () => { refreshRates(true); redraw(); },
+      },
+      {
+        id: S.currency2,
+        category: ["Credit Price", "Currency", "Code2"],
+        name: "Second currency",
+        type: "combo",
+        options: CURRENCIES,
+        defaultValue: "RUB",
+        onChange: () => { refreshRates(); redraw(); },
+      },
+      {
+        id: S.show2,
+        category: ["Credit Price", "Currency", "Show2"],
+        name: "Show second currency",
+        type: "boolean",
+        defaultValue: true,
+        onChange: redraw,
+      },
+      {
+        id: S.currency1,
+        category: ["Credit Price", "Currency", "Code1"],
+        name: "First currency",
+        type: "combo",
+        options: CURRENCIES,
+        defaultValue: "USD",
+        onChange: () => { refreshRates(); redraw(); },
+      },
+      {
+        id: S.show1,
+        category: ["Credit Price", "Currency", "Show1"],
+        name: "Show first currency",
+        type: "boolean",
+        defaultValue: true,
+        onChange: redraw,
+      },
+      {
+        id: S.mode,
+        category: ["Credit Price", "Display", "Mode"],
+        name: "What to show on the price badge",
+        type: "combo",
+        options: [MODE_BOTH, MODE_MONEY],
+        defaultValue: MODE_BOTH,
+        onChange: redraw,
+      },
+      {
+        id: S.enabled,
+        category: ["Credit Price", "Display", "Enabled"],
+        name: "Show money value next to credit prices",
+        type: "boolean",
+        defaultValue: true,
+        onChange: redraw,
+      },
+    ],
+    async setup() {
+      try {
+        patchCanvasBadges();
+        watchDom();
+      } catch (err) {
+        warnOnce("setup", "setup failed; badges stay in credits", err);
+      }
+      refreshRates();
+      setInterval(() => refreshRates(), RATE_TTL_MS);
+      redraw();
     },
-    {
-      id: S.manualRates,
-      category: ["Credit Price", "Currency", "ManualRates"],
-      name: "Manual rates per 1 USD, e.g. RUB=78.5, EUR=0.86",
-      tooltip: "Used in Manual mode, and as a fallback when the automatic rate is unavailable.",
-      type: "text",
-      defaultValue: "",
-      onChange: redraw,
-    },
-    {
-      id: S.rateSource,
-      category: ["Credit Price", "Currency", "RateSource"],
-      name: "Exchange rates",
-      tooltip: "Automatic: current rates from open.er-api.com, refreshed every 12 hours. Manual: the rates below.",
-      type: "combo",
-      options: [RATE_AUTO, RATE_MANUAL],
-      defaultValue: RATE_AUTO,
-      onChange: () => { refreshRates(true); redraw(); },
-    },
-    {
-      id: S.currency2,
-      category: ["Credit Price", "Currency", "Code2"],
-      name: "Second currency",
-      type: "combo",
-      options: CURRENCIES,
-      defaultValue: "RUB",
-      onChange: () => { refreshRates(); redraw(); },
-    },
-    {
-      id: S.show2,
-      category: ["Credit Price", "Currency", "Show2"],
-      name: "Show second currency",
-      type: "boolean",
-      defaultValue: true,
-      onChange: redraw,
-    },
-    {
-      id: S.currency1,
-      category: ["Credit Price", "Currency", "Code1"],
-      name: "First currency",
-      type: "combo",
-      options: CURRENCIES,
-      defaultValue: "USD",
-      onChange: () => { refreshRates(); redraw(); },
-    },
-    {
-      id: S.show1,
-      category: ["Credit Price", "Currency", "Show1"],
-      name: "Show first currency",
-      type: "boolean",
-      defaultValue: true,
-      onChange: redraw,
-    },
-    {
-      id: S.mode,
-      category: ["Credit Price", "Display", "Mode"],
-      name: "What to show on the price badge",
-      type: "combo",
-      options: [MODE_BOTH, MODE_MONEY],
-      defaultValue: MODE_BOTH,
-      onChange: redraw,
-    },
-    {
-      id: S.enabled,
-      category: ["Credit Price", "Display", "Enabled"],
-      name: "Show money value next to credit prices",
-      type: "boolean",
-      defaultValue: true,
-      onChange: redraw,
-    },
-  ],
-  async setup() {
-    patchCanvasBadges();
-    watchDom();
-    refreshRates();
-    setInterval(() => refreshRates(), RATE_TTL_MS);
-    redraw();
-  },
-});
+  });
+}
