@@ -1,0 +1,14 @@
+[project]
+name = "comfyui-creditprice"
+description = "Shows the money value (USD, RUB and other currencies) next to Partner Node credit prices in the ComfyUI interface."
+version = "1.0.0"
+license = { file = "LICENSE" }
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/svetozarov/ComfyUI-CreditPrice"
+
+[tool.comfy]
+PublisherId = ""
+DisplayName = "Credit Price"
+Icon = ""
