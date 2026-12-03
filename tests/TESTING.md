@@ -67,4 +67,4 @@ node --test tests/core.test.mjs
 - [x] Краткое описание на английском в README.
 - [x] `pyproject.toml`, PublisherId `svetozarov`.
 - [x] Публичный репозиторий: https://github.com/svetozarov/ComfyUI-CreditPrice
-- [x] Comfy Registry — загружен 03.12.2026 (`comfyui-creditprice`, publisher `svetozarov`), версии 1.0.0 и 1.0.1 на проверке реестра (`NodeVersionStatusPending`). Статус: `https://api.comfy.org/nodes/comfyui-creditprice/versions`.
+- [ ] Comfy Registry — загружен 03.12.2026 (`comfyui-creditprice`, publisher `svetozarov`). 1.0.0 и 1.0.1 реестр пометил Flagged без указания причины; 1.0.2 и 1.0.3 на проверке. Статус: `https://api.comfy.org/nodes/comfyui-creditprice/versions`.
