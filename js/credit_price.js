@@ -70,8 +70,18 @@ function loadCachedRates() {
   return null;
 }
 
-async function refreshRates(force = false) {
-  if (!force && rates && Date.now() - rates.time < RATE_TTL_MS) return;
+// The free rate service updates once a day; never ask it more often than
+// every 10 minutes, even when settings are clicked through quickly.
+const RATE_MIN_GAP_MS = 10 * 60 * 1000;
+let rateRequest = null;
+
+function refreshRates(force = false) {
+  const age = rates ? Date.now() - rates.time : Infinity;
+  if (age < (force ? RATE_MIN_GAP_MS : RATE_TTL_MS)) return Promise.resolve();
+  return (rateRequest ??= fetchRates().finally(() => { rateRequest = null; }));
+}
+
+async function fetchRates() {
   try {
     const res = await fetch(RATE_URL, { cache: "no-store" });
     const data = await res.json();
