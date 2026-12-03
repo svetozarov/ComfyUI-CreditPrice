@@ -1,7 +1,5 @@
 # Credit Price for ComfyUI
 
-[Русская версия](README.ru.md)
-
 Paid API nodes in ComfyUI (Partner Nodes) show their price in credits. That is enough to compare
 nodes with each other, but not to see what a run actually costs. This extension adds the money value
 next to the credits, in US dollars. A second currency (rubles, euros or another one) can be turned on

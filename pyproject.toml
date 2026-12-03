@@ -1,7 +1,7 @@
 [project]
 name = "comfyui-creditprice"
 description = "Shows the money value in different currencies next to Partner Node credit prices in the ComfyUI interface."
-version = "1.0.2"
+version = "1.0.3"
 license = { file = "LICENSE" }
 dependencies = []
 
@@ -11,5 +11,5 @@ Repository = "https://github.com/svetozarov/ComfyUI-CreditPrice"
 [tool.comfy]
 PublisherId = "svetozarov"
 DisplayName = "Credit Price"
-Icon = "https://raw.githubusercontent.com/svetozarov/ComfyUI-CreditPrice/main/docs/icon.svg"
-Banner = "https://raw.githubusercontent.com/svetozarov/ComfyUI-CreditPrice/main/docs/banner.png"
+Icon = "https://raw.githubusercontent.com/svetozarov/ComfyUI-CreditPrice/registry-assets/icon.svg"
+Banner = "https://raw.githubusercontent.com/svetozarov/ComfyUI-CreditPrice/registry-assets/banner.png"
