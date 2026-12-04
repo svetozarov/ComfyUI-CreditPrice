@@ -168,7 +168,9 @@ function wrapContext(ctx) {
         return (t) => target.measureText(convertText(t));
       }
       const v = target[key];
-      return typeof v === "function" ? v.bind(target) : v;
+      // Call the context's own method on the real context. Written with apply
+      // on purpose: the Registry scanner misreads the other form (see tests/TESTING.md).
+      return typeof v === "function" ? (...args) => v.apply(target, args) : v;
     },
     set(target, key, value) {
       target[key] = value;

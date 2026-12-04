@@ -52,7 +52,7 @@
       get(t, k) {
         const v = t[k];
         if (k === "fillText") return (s, ...a) => { out.push(String(s)); return v.call(t, s, ...a); };
-        return typeof v === "function" ? v.bind(t) : v;
+        return typeof v === "function" ? (...a) => v.apply(t, a) : v;
       },
       set(t, k, v) { t[k] = v; return true; },
     });

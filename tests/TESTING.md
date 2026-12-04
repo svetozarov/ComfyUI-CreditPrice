@@ -67,4 +67,17 @@ node --test tests/core.test.mjs
 - [x] Краткое описание на английском в README.
 - [x] `pyproject.toml`, PublisherId `svetozarov`.
 - [x] Публичный репозиторий: https://github.com/svetozarov/ComfyUI-CreditPrice
-- [ ] Comfy Registry — загружен 03.12.2026 (`comfyui-creditprice`, publisher `svetozarov`). 1.0.0 и 1.0.1 реестр пометил Flagged без указания причины; 1.0.2 и 1.0.3 на проверке. Статус: `https://api.comfy.org/nodes/comfyui-creditprice/versions`.
+- [ ] Comfy Registry — 1.0.0–1.0.3 помечены Flagged ложным срабатыванием (см. «Проверка реестра» ниже), 1.0.4 с исправлением на проверке. Статус: `https://api.comfy.org/nodes/comfyui-creditprice/versions`.
+
+## Проверка реестра
+
+Comfy Registry проверяет каждую версию автоматическим сканером. Его находки видны по адресу
+`https://api.comfy.org/nodes/comfyui-creditprice/versions?include_status_reason=true`
+(без параметра `include_status_reason` причина не показывается).
+
+04.12.2026: версии 1.0.0 и 1.0.1 были помечены Flagged из-за двух находок `python_network_operations`
+(уровень info). Правило рассчитано на сетевые вызовы в Python и сработало на текст `.bind(` в
+`js/credit_price.js` и `tests/browser_smoke.js` — это обычный JavaScript, к сети отношения не имеет.
+Запрос курса валют к open.er-api.com сканер не отметил. В 1.0.4 эти места переписаны через `apply`,
+поведение то же: автотесты 21/21, `browser_smoke.js` — 338 из 338 цен верно в классическом виде и в Nodes 2.0.
+Перед выпуском новой версии стоит проверить код поиском по `.bind(`, `socket`, `eval(`, `exec(`.
