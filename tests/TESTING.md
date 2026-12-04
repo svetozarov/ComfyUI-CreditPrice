@@ -67,7 +67,7 @@ node --test tests/core.test.mjs
 - [x] Краткое описание на английском в README.
 - [x] `pyproject.toml`, PublisherId `svetozarov`.
 - [x] Публичный репозиторий: https://github.com/svetozarov/ComfyUI-CreditPrice
-- [ ] Comfy Registry — 1.0.0–1.0.4 помечены Flagged ложным срабатыванием (см. «Проверка реестра» ниже; 1.0.4 — из-за текста этого отчёта), 1.0.5 на проверке. Статус: `https://api.comfy.org/nodes/comfyui-creditprice/versions`.
+- [x] Comfy Registry — 1.0.5 одобрена 04.12.2026 (Active), старые версии удалены; установка через ComfyUI-Manager проверена.
 
 ## Проверка реестра
 
